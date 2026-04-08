@@ -192,6 +192,54 @@
   }
   input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
   input[type=color]::-webkit-color-swatch { border: none; border-radius: 2px; }
+
+  /* Export toggle */
+  .toggle-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+  .toggle-wrap span {
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #888;
+    flex: 1;
+  }
+  .toggle {
+    position: relative;
+    width: 28px;
+    height: 16px;
+    flex-shrink: 0;
+  }
+  .toggle input { opacity: 0; width: 0; height: 0; }
+  .toggle-track {
+    position: absolute;
+    inset: 0;
+    background: #2a2a2a;
+    border: 1px solid #444;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .toggle-track::after {
+    content: '';
+    position: absolute;
+    left: 2px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #555;
+    transition: left 0.15s, background 0.15s;
+  }
+  .toggle input:checked + .toggle-track { background: #2a2a2a; border-color: #888; }
+  .toggle input:checked + .toggle-track::after { left: 14px; background: #ddd; }
+
+  .export-btns { display: flex; gap: 6px; }
+  .export-btns .btn { flex: 1; text-align: center; }
 </style>
 </head>
 <body>
@@ -239,6 +287,21 @@
         <span>Background</span>
         <input type="color" id="bg-color" value="#0a0a0a">
       </div>
+    </div>
+  </div>
+
+  <div class="field">
+    <label>Export</label>
+    <div class="toggle-wrap">
+      <span>Background</span>
+      <label class="toggle">
+        <input type="checkbox" id="export-bg" checked>
+        <span class="toggle-track"></span>
+      </label>
+    </div>
+    <div class="export-btns">
+      <button class="btn" id="export-png-btn">PNG</button>
+      <button class="btn" id="export-svg-btn">SVG</button>
     </div>
   </div>
 
@@ -576,6 +639,112 @@ bgColorPicker.addEventListener('input', () => {
 window.addEventListener('resize', () => {
   resize();
   render();
+});
+
+// ── Export ────────────────────────────────────────────────────────────────────
+const exportBgToggle  = document.getElementById('export-bg');
+const exportPngBtn    = document.getElementById('export-png-btn');
+const exportSvgBtn    = document.getElementById('export-svg-btn');
+
+function drawAllToContext(oc, withBg) {
+  const fontSize = parseInt(sizeSlider.value);
+  if (withBg) {
+    oc.fillStyle = bgColorPicker.value;
+    oc.fillRect(0, 0, W, H);
+  }
+  // completed paths
+  for (const { letters, font, color } of completedPaths) {
+    const total = letters.length;
+    oc.font = `${fontSize}px ${font}`;
+    oc.textBaseline = 'middle';
+    for (let i = 0; i < total; i++) {
+      const { char, w, x, y, angle } = letters[i];
+      const distFromEnd = total - 1 - i;
+      const scale = Math.max(0, 1 - distFromEnd * 0.025);
+      if (scale <= 0) continue;
+      oc.save();
+      oc.fillStyle = color;
+      oc.translate(x, y);
+      oc.rotate(angle);
+      oc.scale(scale, scale);
+      oc.fillText(char, -w * 0.5, 0);
+      oc.restore();
+    }
+  }
+  // stamp letters
+  oc.textBaseline = 'middle';
+  for (const { char, w, x, y, scale, font, color } of stampLetters) {
+    oc.font = `${fontSize}px ${font}`;
+    oc.save();
+    oc.fillStyle = color;
+    oc.translate(x, y);
+    oc.scale(scale, scale);
+    oc.fillText(char, -w * 0.5, 0);
+    oc.restore();
+  }
+}
+
+exportPngBtn.addEventListener('click', () => {
+  const withBg = exportBgToggle.checked;
+  const dpr = window.devicePixelRatio || 1;
+  const off = document.createElement('canvas');
+  off.width = W * dpr;
+  off.height = H * dpr;
+  const oc = off.getContext('2d');
+  oc.setTransform(dpr, 0, 0, dpr, 0, 0);
+  drawAllToContext(oc, withBg);
+  off.toBlob(blob => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'word-trail.png'; a.click();
+    URL.revokeObjectURL(url);
+  }, 'image/png');
+});
+
+exportSvgBtn.addEventListener('click', async () => {
+  const withBg = exportBgToggle.checked;
+  const fontSize = parseInt(sizeSlider.value);
+
+  // embed font as base64
+  let fontFaceRule = '';
+  try {
+    const resp = await fetch('./VTCMartinDisplayTrial-XBold.otf');
+    const buf  = await resp.arrayBuffer();
+    const b64  = btoa(String.fromCharCode(...new Uint8Array(buf)));
+    fontFaceRule = `@font-face{font-family:'VTCMartinDisplay';src:url('data:font/otf;base64,${b64}') format('opentype');}`;
+  } catch(e) {}
+
+  let parts = [`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">`];
+  if (fontFaceRule) parts.push(`<defs><style>${fontFaceRule}</style></defs>`);
+  if (withBg) parts.push(`<rect width="${W}" height="${H}" fill="${bgColorPicker.value}"/>`);
+
+  function letterSVG(char, w, x, y, angle, scale, font, color) {
+    const a = (angle * 180 / Math.PI).toFixed(4);
+    const s = scale.toFixed(4);
+    const esc = char.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    return `<text font-family="${font}" font-size="${fontSize}" fill="${color}" text-anchor="middle" dominant-baseline="middle" transform="translate(${x.toFixed(2)},${y.toFixed(2)}) rotate(${a}) scale(${s})">${esc}</text>`;
+  }
+
+  for (const { letters, font, color } of completedPaths) {
+    const total = letters.length;
+    for (let i = 0; i < total; i++) {
+      const { char, w, x, y, angle } = letters[i];
+      const distFromEnd = total - 1 - i;
+      const scale = Math.max(0, 1 - distFromEnd * 0.025);
+      if (scale <= 0) continue;
+      parts.push(letterSVG(char, w, x, y, angle, scale, font, color));
+    }
+  }
+  for (const { char, w, x, y, scale, font, color } of stampLetters) {
+    parts.push(letterSVG(char, w, x, y, 0, scale, font, color));
+  }
+
+  parts.push('</svg>');
+  const blob = new Blob([parts.join('')], { type: 'image/svg+xml' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'word-trail.svg'; a.click();
+  URL.revokeObjectURL(url);
 });
 
 // ── Init ──────────────────────────────────────────────────────────────────────
