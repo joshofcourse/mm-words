@@ -9,6 +9,10 @@
     font-family: 'VTCMartinDisplay';
     src: url('./VTCMartinDisplayTrial-XBold.otf') format('opentype');
   }
+  @font-face {
+    font-family: 'PPNeueMontreal';
+    src: url('./PPNeueMontreal-Bold.otf') format('opentype');
+  }
 
   *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
 
@@ -108,6 +112,26 @@
   .mode-btn .mode-label { display: block; font-size: 11px; color: inherit; }
   .mode-btn .mode-desc { display: block; font-size: 9px; color: #555; margin-top: 3px; letter-spacing: 0.06em; }
   .mode-btn.active .mode-desc { color: #888; }
+
+  /* Font options */
+  .font-options { display: flex; flex-direction: column; gap: 5px; }
+  .font-btn {
+    background: none;
+    border: 1px solid #333;
+    color: #888;
+    padding: 8px 12px;
+    font-size: 13px;
+    cursor: pointer;
+    border-radius: 2px;
+    text-align: left;
+    transition: border-color 0.15s, color 0.15s, background 0.15s;
+  }
+  .font-btn:hover { border-color: #555; color: #bbb; }
+  .font-btn.active { border-color: #888; color: #e0e0e0; background: rgba(255,255,255,0.05); }
+
+  /* Highlight row hidden by default, shown only in solved mode */
+  #highlight-row { display: none; }
+  body.mode-solved #highlight-row { display: flex; }
 
   .range-wrap { display: flex; align-items: center; gap: 11px; }
 
@@ -254,7 +278,16 @@
     <label>Mode</label>
     <div class="mode-options">
       <button class="mode-btn active" data-mode="draw">Draw Path</button>
+      <button class="mode-btn" data-mode="solved">Solved</button>
       <button class="mode-btn" data-mode="stamp">Scatter</button>
+    </div>
+  </div>
+
+  <div class="field">
+    <label>Font</label>
+    <div class="font-options">
+      <button class="font-btn active" data-font="VTCMartinDisplay" style="font-family:'VTCMartinDisplay'">VTC Martin</button>
+      <button class="font-btn" data-font="PPNeueMontreal" style="font-family:'PPNeueMontreal'">PP Neue Montreal</button>
     </div>
   </div>
 
@@ -281,12 +314,8 @@
         <span>Background</span>
         <input type="color" id="bg-color" value="#0a0a0a">
       </div>
-      <div class="color-swatch-wrap">
+      <div class="color-swatch-wrap" id="highlight-row">
         <span>Highlight</span>
-        <label class="toggle">
-          <input type="checkbox" id="highlight-toggle">
-          <span class="toggle-track"></span>
-        </label>
         <input type="color" id="highlight-color" value="#e8ff00">
       </div>
     </div>
@@ -326,6 +355,7 @@ const hint      = document.getElementById('hint');
 
 const textInput    = document.getElementById('text-input');
 const modeBtns     = document.querySelectorAll('.mode-btn');
+const fontBtns     = document.querySelectorAll('.font-btn');
 const sizeSlider   = document.getElementById('size');
 const sizeVal      = document.getElementById('size-val');
 const clearBtn     = document.getElementById('clear-btn');
@@ -333,9 +363,8 @@ const undoBtn      = document.getElementById('undo-btn');
 const newTextColorPicker  = document.getElementById('new-text-color');
 const textColorPicker     = document.getElementById('text-color');
 const bgColorPicker       = document.getElementById('bg-color');
-const highlightToggle     = document.getElementById('highlight-toggle');
 const highlightColorPicker = document.getElementById('highlight-color');
-const currentFont = 'VTCMartinDisplay';
+let currentFont = 'VTCMartinDisplay';
 
 let W, H;
 let mode           = 'draw';
@@ -457,8 +486,8 @@ function buildLetters(rawPoints) {
   return letters;
 }
 
-// Draw a letters array with a specific font and color
-function drawLetters(letters, font = currentFont, color = newTextColorPicker.value, revealCount = letters.length) {
+// Draw a letters array with a specific font, color, and optional trail scale
+function drawLetters(letters, font = currentFont, color = newTextColorPicker.value, applyScale = true, revealCount = letters.length) {
   const visible = letters.slice(0, revealCount);
   const total   = letters.length;
 
@@ -468,7 +497,7 @@ function drawLetters(letters, font = currentFont, color = newTextColorPicker.val
   for (let i = 0; i < visible.length; i++) {
     const { char, w, x, y, angle } = visible[i];
     const distFromEnd = total - 1 - i;
-    const scale = Math.max(0, 1 - distFromEnd * 0.025);
+    const scale = applyScale ? Math.max(0, 1 - distFromEnd * 0.025) : 1;
     if (scale <= 0) continue;
 
     ctx.save();
@@ -481,14 +510,14 @@ function drawLetters(letters, font = currentFont, color = newTextColorPicker.val
   }
 }
 
-function drawHighlight(letters, highlightColor) {
+function drawHighlight(letters, highlightColor, applyScale = false) {
   if (!letters.length) return;
   const fontSize = parseInt(sizeSlider.value);
   const text     = textInput.value || 'FUCK';
   const wordLen  = text.length;
   const total    = letters.length;
-  const hTop     = fontSize * 0.72;
-  const hBot     = fontSize * 0.15;
+  const hTop     = fontSize * 0.48;   // tight to cap height
+  const hBot     = fontSize * 0.26;   // just below baseline
 
   ctx.fillStyle = highlightColor;
 
@@ -503,7 +532,7 @@ function drawHighlight(letters, highlightColor) {
     for (let i = start; i < end; i++) {
       const { x, y, angle, w } = letters[i];
       const distFromEnd = total - 1 - i;
-      const s = Math.max(0, 1 - distFromEnd * 0.025);
+      const s = applyScale ? Math.max(0, 1 - distFromEnd * 0.025) : 1;
       if (s <= 0) continue;
 
       const cos_a = Math.cos(angle), sin_a = Math.sin(angle);
@@ -534,14 +563,16 @@ function drawHighlight(letters, highlightColor) {
 }
 
 function renderDraw() {
-  // highlights behind text
-  for (const { letters, highlight } of completedPaths)
-    if (highlight) drawHighlight(letters, highlight);
-  if (liveLetters.length && highlightToggle.checked)
-    drawHighlight(liveLetters, highlightColorPicker.value);
+  // highlights behind text (solved mode paths only)
+  for (const { letters, highlight, applyScale } of completedPaths)
+    if (highlight) drawHighlight(letters, highlight, applyScale);
+  if (liveLetters.length && mode === 'solved')
+    drawHighlight(liveLetters, highlightColorPicker.value, false);
 
-  for (const { letters, font, color } of completedPaths) drawLetters(letters, font, color);
-  if (liveLetters.length) drawLetters(liveLetters, currentFont, newTextColorPicker.value);
+  for (const { letters, font, color, applyScale } of completedPaths)
+    drawLetters(letters, font, color, applyScale);
+  if (liveLetters.length)
+    drawLetters(liveLetters, currentFont, newTextColorPicker.value, mode !== 'solved');
 }
 
 function renderStamp() {
@@ -630,8 +661,11 @@ function endInteract() {
   if (!isDrawing) return;
   isDrawing = false;
   if (liveLetters.length) {
-    completedPaths.push({ letters: liveLetters, font: currentFont, color: newTextColorPicker.value,
-                          highlight: highlightToggle.checked ? highlightColorPicker.value : null });
+    completedPaths.push({
+      letters: liveLetters, font: currentFont, color: newTextColorPicker.value,
+      applyScale: mode !== 'solved',
+      highlight: mode === 'solved' ? highlightColorPicker.value : null
+    });
     undoStack.push({ type: 'path' });
     if (undoStack.length > 5) undoStack.shift();
     liveLetters = [];
@@ -653,9 +687,10 @@ modeBtns.forEach(btn => {
   btn.addEventListener('click', () => {
     mode = btn.dataset.mode;
     modeBtns.forEach(b => b.classList.toggle('active', b === btn));
-    hint.textContent = mode === 'draw'
-      ? 'Click and drag to draw a path'
-      : 'Click to scatter letters';
+    document.body.className = `mode-${mode}`;
+    hint.textContent = mode === 'stamp'
+      ? 'Click to scatter letters'
+      : 'Click and drag to draw a path';
     if (!completedPaths.length && !rawPts.length && !stampLetters.length) hint.style.opacity = '1';
   });
 });
@@ -690,8 +725,15 @@ clearBtn.addEventListener('click', () => {
   ctx.fillRect(0, 0, W, H);
 });
 
-highlightToggle.addEventListener('change', render);
 highlightColorPicker.addEventListener('input', render);
+
+fontBtns.forEach(btn => {
+  btn.addEventListener('click', () => {
+    currentFont = btn.dataset.font;
+    fontBtns.forEach(b => b.classList.toggle('active', b === btn));
+    render();
+  });
+});
 
 textColorPicker.addEventListener('input', () => {
   const c = textColorPicker.value;
@@ -724,8 +766,8 @@ function drawAllToContext(oc, withBg) {
   }
 
   // highlight polygons behind text
-  const hTop = fontSize * 0.72, hBot = fontSize * 0.15;
-  for (const { letters, highlight } of completedPaths) {
+  const hTop = fontSize * 0.48, hBot = fontSize * 0.26;
+  for (const { letters, highlight, applyScale } of completedPaths) {
     if (!highlight) continue;
     const total = letters.length;
     oc.fillStyle = highlight;
@@ -734,7 +776,7 @@ function drawAllToContext(oc, withBg) {
       const topPts = [], botPts = [];
       for (let i = start; i < end; i++) {
         const { x, y, angle, w } = letters[i];
-        const s = Math.max(0, 1 - (total - 1 - i) * 0.025);
+        const s = applyScale ? Math.max(0, 1 - (total - 1 - i) * 0.025) : 1;
         if (s <= 0) continue;
         const cos_a = Math.cos(angle), sin_a = Math.sin(angle);
         const tw = (lx, ly) => ({ x: x + (lx*cos_a - ly*sin_a)*s, y: y + (lx*sin_a + ly*cos_a)*s });
@@ -752,14 +794,14 @@ function drawAllToContext(oc, withBg) {
   }
 
   // completed paths
-  for (const { letters, font, color } of completedPaths) {
+  for (const { letters, font, color, applyScale } of completedPaths) {
     const total = letters.length;
     oc.font = `${fontSize}px ${font}`;
     oc.textBaseline = 'middle';
     for (let i = 0; i < total; i++) {
       const { char, w, x, y, angle } = letters[i];
       const distFromEnd = total - 1 - i;
-      const scale = Math.max(0, 1 - distFromEnd * 0.025);
+      const scale = applyScale ? Math.max(0, 1 - distFromEnd * 0.025) : 1;
       if (scale <= 0) continue;
       oc.save();
       oc.fillStyle = color;
@@ -835,9 +877,9 @@ exportSvgBtn.addEventListener('click', async () => {
   }
 
   // highlight polygons
-  const svgHTop = fontSize * 0.72, svgHBot = fontSize * 0.15;
+  const svgHTop = fontSize * 0.48, svgHBot = fontSize * 0.26;
   const svgWordLen = (textInput.value || 'FUCK').length;
-  for (const { letters, highlight } of completedPaths) {
+  for (const { letters, highlight, applyScale: hlScale } of completedPaths) {
     if (!highlight) continue;
     const total = letters.length;
     for (let wi = 0; wi < Math.ceil(total / svgWordLen); wi++) {
@@ -846,7 +888,7 @@ exportSvgBtn.addEventListener('click', async () => {
       const botPts = [];
       for (let i = start; i < end; i++) {
         const { x, y, angle, w } = letters[i];
-        const s = Math.max(0, 1 - (total - 1 - i) * 0.025);
+        const s = hlScale ? Math.max(0, 1 - (total - 1 - i) * 0.025) : 1;
         if (s <= 0) continue;
         const cos_a = Math.cos(angle), sin_a = Math.sin(angle);
         const tw = (lx, ly) => `${(x+(lx*cos_a-ly*sin_a)*s).toFixed(2)},${(y+(lx*sin_a+ly*cos_a)*s).toFixed(2)}`;
@@ -861,12 +903,12 @@ exportSvgBtn.addEventListener('click', async () => {
   }
 
   // letter paths
-  for (const { letters, font, color } of completedPaths) {
+  for (const { letters, font, color, applyScale } of completedPaths) {
     const total = letters.length;
     for (let i = 0; i < total; i++) {
       const { char, w, x, y, angle } = letters[i];
       const distFromEnd = total - 1 - i;
-      const scale = Math.max(0, 1 - distFromEnd * 0.025);
+      const scale = applyScale ? Math.max(0, 1 - distFromEnd * 0.025) : 1;
       if (scale <= 0) continue;
       parts.push(letterToSVG(char, w, x, y, angle, scale, color));
     }
@@ -885,6 +927,7 @@ exportSvgBtn.addEventListener('click', async () => {
 
 // ── Init ──────────────────────────────────────────────────────────────────────
 document.fonts.load(`56px VTCMartinDisplay`).catch(() => {});
+document.fonts.load(`56px PPNeueMontreal`).catch(() => {});
 resize();
 </script>
 </body>
