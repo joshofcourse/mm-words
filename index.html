@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Word Trail</title>
+<style>
+  @font-face {
+    font-family: 'VTCMartinDisplay';
+    src: url('./VTCMartinDisplayTrial-XBold.otf') format('opentype');
+  }
+  @font-face {
+    font-family: 'AlaskaCondensed';
+    src: url('./AlasTrial-ExtraCondensedBold.otf') format('opentype');
+  }
+  @font-face {
+    font-family: 'PPNeueMontreal';
+    src: url('./PPNeueMontreal-Bold.otf') format('opentype');
+  }
+  @font-face {
+    font-family: 'PPEditorialNew';
+    src: url('./PPEditorialNew-Light.otf') format('opentype');
+  }
+
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: #0a0a0a;
+    overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', sans-serif;
+    color: #fff;
+  }
+
+  body { display: flex; flex-direction: row; }
+
+  #sidebar {
+    flex-shrink: 0;
+    width: 200px;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 32px;
+    padding: 28px 24px 28px;
+    background: rgba(10, 10, 10, 0.98);
+    border-right: 1px solid #333;
+    overflow-y: auto;
+  }
+
+  #canvas-wrap {
+    flex: 1;
+    position: relative;
+    min-width: 0;
+    cursor: crosshair;
+  }
+
+  canvas { display: block; width: 100%; height: 100%; }
+
+  #hint {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    color: #1e1e1e;
+    font-size: 11px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    transition: opacity 0.3s;
+  }
+
+  .field { display: flex; flex-direction: column; gap: 10px; }
+
+  .field label {
+    font-size: 9px;
+    font-weight: 500;
+    letter-spacing: 0.13em;
+    text-transform: uppercase;
+    color: #666;
+  }
+
+  #text-input {
+    background: none;
+    border: none;
+    border-bottom: 1px solid #3a3a3a;
+    color: #e0e0e0;
+    font-size: 15px;
+    padding: 3px 0 5px;
+    outline: none;
+    width: 100%;
+    caret-color: #888;
+    transition: border-color 0.15s;
+    letter-spacing: 0.02em;
+  }
+  #text-input:focus { border-bottom-color: #666; }
+  #text-input::placeholder { color: #383838; }
+
+  /* Mode toggle buttons */
+  .mode-options { display: flex; flex-direction: column; gap: 6px; }
+
+  .mode-btn {
+    background: none;
+    border: 1px solid #333;
+    color: #888;
+    padding: 9px 12px;
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    cursor: pointer;
+    border-radius: 2px;
+    font-family: inherit;
+    text-align: left;
+    transition: border-color 0.15s, color 0.15s, background 0.15s;
+    line-height: 1.4;
+  }
+  .mode-btn:hover { border-color: #555; color: #bbb; }
+  .mode-btn.active { border-color: #888; color: #e0e0e0; background: rgba(255,255,255,0.05); }
+  .mode-btn .mode-label { display: block; font-size: 11px; color: inherit; }
+  .mode-btn .mode-desc { display: block; font-size: 9px; color: #555; margin-top: 3px; letter-spacing: 0.06em; }
+  .mode-btn.active .mode-desc { color: #888; }
+
+  .range-wrap { display: flex; align-items: center; gap: 11px; }
+
+  input[type=range] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 1px;
+    background: #3a3a3a;
+    outline: none;
+    border-radius: 1px;
+    cursor: pointer;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: #c0c0c0;
+    transition: transform 0.1s, background 0.1s;
+  }
+  input[type=range]::-webkit-slider-thumb:hover {
+    background: #fff;
+    transform: scale(1.15);
+  }
+
+  .range-val {
+    font-size: 11px;
+    color: #666;
+    min-width: 24px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.04em;
+  }
+
+  .btn-group { display: flex; flex-direction: column; gap: 8px; margin-top: auto; }
+
+  .btn {
+    background: none;
+    border: 1px solid #333;
+    color: #777;
+    padding: 9px 12px;
+    font-size: 9px;
+    letter-spacing: 0.13em;
+    text-transform: uppercase;
+    cursor: pointer;
+    border-radius: 2px;
+    font-family: inherit;
+    text-align: left;
+    transition: border-color 0.15s, color 0.15s;
+  }
+  .btn:hover { border-color: #666; color: #bbb; }
+  .btn.active { border-color: #888; color: #ddd; background: rgba(255,255,255,0.05); }
+
+  /* Font options */
+  .font-options { display: flex; flex-direction: column; gap: 5px; }
+
+  .font-btn {
+    background: none;
+    border: 1px solid #333;
+    color: #888;
+    padding: 8px 12px;
+    font-size: 13px;
+    cursor: pointer;
+    border-radius: 2px;
+    text-align: left;
+    transition: border-color 0.15s, color 0.15s, background 0.15s;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .font-btn:hover { border-color: #555; color: #bbb; }
+  .font-btn.active { border-color: #888; color: #e0e0e0; background: rgba(255,255,255,0.05); }
+
+  /* Color pickers */
+  .color-row { display: flex; flex-direction: column; gap: 8px; }
+
+  .color-swatch-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .color-swatch-wrap span {
+    font-size: 10px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #888;
+    flex: 1;
+  }
+
+  input[type=color] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 28px;
+    height: 28px;
+    border: 1px solid #444;
+    border-radius: 3px;
+    padding: 2px;
+    background: none;
+    cursor: pointer;
+  }
+  input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
+  input[type=color]::-webkit-color-swatch { border: none; border-radius: 2px; }
+</style>
+</head>
+<body>
+
+<div id="sidebar">
+  <div class="field">
+    <label>Text</label>
+    <input type="text" id="text-input" placeholder="type something…" value="FUCK">
+  </div>
+
+  <div class="field">
+    <label>Mode</label>
+    <div class="mode-options">
+      <button class="mode-btn active" data-mode="draw">
+        <span class="mode-label">Draw Path</span>
+        <span class="mode-desc">Drag to trail text along a line</span>
+      </button>
+      <button class="mode-btn" data-mode="stamp">
+        <span class="mode-label">Scatter</span>
+        <span class="mode-desc">Click to scatter letters at a point</span>
+      </button>
+    </div>
+  </div>
+
+  <div class="field">
+    <label>Size</label>
+    <div class="range-wrap">
+      <input type="range" id="size" min="14" max="120" value="56">
+      <span class="range-val" id="size-val">56</span>
+    </div>
+  </div>
+
+  <div class="field">
+    <label>Font</label>
+    <div class="font-options">
+      <button class="font-btn active" data-font="VTCMartinDisplay" style="font-family:'VTCMartinDisplay'">VTC Martin</button>
+      <button class="font-btn" data-font="AlaskaCondensed" style="font-family:'AlaskaCondensed'">Alaska Condensed</button>
+      <button class="font-btn" data-font="PPNeueMontreal" style="font-family:'PPNeueMontreal'">PP Neue Montreal</button>
+      <button class="font-btn" data-font="PPEditorialNew" style="font-family:'PPEditorialNew'">PP Editorial New</button>
+    </div>
+  </div>
+
+  <div class="field">
+    <label>Colors</label>
+    <div class="color-row">
+      <div class="color-swatch-wrap">
+        <span>Text</span>
+        <input type="color" id="text-color" value="#ffffff">
+      </div>
+      <div class="color-swatch-wrap">
+        <span>Background</span>
+        <input type="color" id="bg-color" value="#0a0a0a">
+      </div>
+    </div>
+  </div>
+
+  <div class="btn-group">
+    <button class="btn" id="clear-btn">Clear Canvas</button>
+  </div>
+</div>
+
+<div id="canvas-wrap">
+  <canvas id="c"></canvas>
+  <div id="hint">Click and drag to draw a path</div>
+</div>
+
+<script>
+const canvas    = document.getElementById('c');
+const ctx       = canvas.getContext('2d');
+const hint      = document.getElementById('hint');
+
+const textInput    = document.getElementById('text-input');
+const modeBtns     = document.querySelectorAll('.mode-btn');
+const sizeSlider   = document.getElementById('size');
+const sizeVal      = document.getElementById('size-val');
+const clearBtn     = document.getElementById('clear-btn');
+const textColorPicker = document.getElementById('text-color');
+const bgColorPicker   = document.getElementById('bg-color');
+const fontBtns        = document.querySelectorAll('.font-btn');
+
+let currentFont = 'VTCMartinDisplay';
+
+let W, H;
+let mode           = 'draw';
+let rawPts         = [];        // points for the stroke currently being drawn
+let liveLetters    = [];        // letters for the stroke being drawn right now
+let completedPaths = [];        // array of {letters} fully revealed
+let stampLetters   = [];
+let isDrawing      = false;
+
+const MIN_DIST = 4;
+
+// ── Resize ────────────────────────────────────────────────────────────────────
+function resize() {
+  const wrap = document.getElementById('canvas-wrap');
+  const dpr  = window.devicePixelRatio || 1;
+  W = wrap.clientWidth;
+  H = wrap.clientHeight;
+  canvas.width  = W * dpr;
+  canvas.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+// ── Chaikin smoothing ─────────────────────────────────────────────────────────
+function chaikin(pts, passes) {
+  if (pts.length < 3 || passes === 0) return pts;
+  let result = pts;
+  for (let p = 0; p < passes; p++) {
+    const next = [result[0]];
+    for (let i = 0; i < result.length - 1; i++) {
+      const a = result[i], b = result[i + 1];
+      next.push({ x: a.x * 0.75 + b.x * 0.25, y: a.y * 0.75 + b.y * 0.25 });
+      next.push({ x: a.x * 0.25 + b.x * 0.75, y: a.y * 0.25 + b.y * 0.75 });
+    }
+    next.push(result[result.length - 1]);
+    result = next;
+  }
+  return result;
+}
+
+// ── Arc-length LUT from polyline ──────────────────────────────────────────────
+function buildSampler(pts) {
+  if (pts.length < 2) return { lut: [], totalLen: 0 };
+  const lut = [];
+  let totalLen = 0;
+
+  for (let i = 0; i < pts.length; i++) {
+    if (i === 0) {
+      const dx = pts[1].x - pts[0].x, dy = pts[1].y - pts[0].y;
+      lut.push({ len: 0, x: pts[0].x, y: pts[0].y, angle: Math.atan2(dy, dx) });
+      continue;
+    }
+    const prev = pts[i - 1], cur = pts[i];
+    const dx = cur.x - prev.x, dy = cur.y - prev.y;
+    const d  = Math.sqrt(dx * dx + dy * dy);
+    totalLen += d;
+    lut.push({ len: totalLen, x: cur.x, y: cur.y, angle: Math.atan2(dy, dx) });
+  }
+
+  return { lut, totalLen };
+}
+
+function sampleAt(sampler, target) {
+  const { lut } = sampler;
+  if (!lut.length) return { x: 0, y: 0, angle: 0 };
+  target = Math.max(0, Math.min(target, sampler.totalLen));
+
+  let lo = 0, hi = lut.length - 1;
+  while (lo < hi - 1) {
+    const mid = (lo + hi) >> 1;
+    lut[mid].len <= target ? (lo = mid) : (hi = mid);
+  }
+
+  const s  = lut[lo];
+  const s2 = lut[Math.min(lo + 1, lut.length - 1)];
+  const range = s2.len - s.len;
+  const frac  = range > 0 ? (target - s.len) / range : 0;
+
+  return {
+    x:     s.x + (s2.x - s.x) * frac,
+    y:     s.y + (s2.y - s.y) * frac,
+    angle: s.angle
+  };
+}
+
+// ── Render ────────────────────────────────────────────────────────────────────
+function render() {
+  ctx.fillStyle = bgColorPicker.value;
+  ctx.fillRect(0, 0, W, H);
+  renderDraw();
+  renderStamp();
+}
+
+// Build letter positions from a raw point array
+function buildLetters(rawPoints) {
+  const passes = 12;
+  const pts    = chaikin(rawPoints, passes);
+  if (pts.length < 2) return [];
+
+  const sampler    = buildSampler(pts);
+  const text       = textInput.value || 'FUCK';
+  const fontSize   = parseInt(sizeSlider.value);
+  const extraSpace = 6;
+
+  ctx.font = `${fontSize}px ${currentFont}`;
+  ctx.textBaseline = 'middle';
+
+  const letters = [];
+  let pos = 0, ci = 0;
+  while (pos < sampler.totalLen) {
+    const char = text[ci % text.length];
+    const w    = ctx.measureText(char).width;
+    const { x, y, angle } = sampleAt(sampler, pos + w * 0.5);
+    letters.push({ char, w, x, y, angle });
+    pos += w + extraSpace;
+    ci++;
+  }
+  return letters;
+}
+
+// Draw a letters array with a specific font
+function drawLetters(letters, font = currentFont, revealCount = letters.length) {
+  const visible = letters.slice(0, revealCount);
+  const total   = letters.length;
+
+  ctx.font = `${parseInt(sizeSlider.value)}px ${font}`;
+  ctx.textBaseline = 'middle';
+
+  for (let i = 0; i < visible.length; i++) {
+    const { char, w, x, y, angle } = visible[i];
+    const distFromEnd = total - 1 - i;
+    const scale = Math.max(0, 1 - distFromEnd * 0.025);
+    if (scale <= 0) continue;
+
+    ctx.save();
+    ctx.fillStyle = textColorPicker.value;
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.scale(scale, scale);
+    ctx.fillText(char, -w * 0.5, 0);
+    ctx.restore();
+  }
+}
+
+function renderDraw() {
+  for (const { letters, font } of completedPaths) drawLetters(letters, font);
+  if (liveLetters.length) drawLetters(liveLetters, currentFont);
+}
+
+function renderStamp() {
+  if (!stampLetters.length) return;
+  const fontSize = parseInt(sizeSlider.value);
+  ctx.textBaseline = 'middle';
+
+  for (const { char, w, x, y, scale, font } of stampLetters) {
+    ctx.font = `${fontSize}px ${font}`;
+    ctx.save();
+    ctx.fillStyle = textColorPicker.value;
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    ctx.fillText(char, -w * 0.5, 0);
+    ctx.restore();
+  }
+}
+
+/// ── Stamp: place all letters of the word on each click ───────────────────────
+function placeStampLetter(clickX, clickY) {
+  const text       = textInput.value || 'FUCK';
+  const fontSize   = parseInt(sizeSlider.value);
+  const extraSpace = 6;
+
+  ctx.font = `${fontSize}px ${currentFont}`;
+  ctx.textBaseline = 'middle';
+
+  // Measure total width to center the group on the click point
+  let totalW = 0;
+  for (const char of text) totalW += ctx.measureText(char).width + extraSpace;
+
+  let curX = clickX - totalW / 2;
+
+  for (const char of text) {
+    const w     = ctx.measureText(char).width;
+    const scale = 0.5 + Math.random();                    // 0.5 – 1.5
+    const yOff  = (Math.random() - 0.5) * fontSize * 4;  // ±2 em
+    stampLetters.push({ char, w, x: curX + w * 0.5, y: clickY + yOff, scale, font: currentFont });
+    curX += w + extraSpace;
+  }
+}
+
+// ── Mouse / touch ─────────────────────────────────────────────────────────────
+function ptFromEvent(e) {
+  const r = canvas.getBoundingClientRect();
+  const src = e.touches ? e.touches[0] : e;
+  return { x: src.clientX - r.left, y: src.clientY - r.top };
+}
+
+function startInteract(e) {
+  e.preventDefault();
+  hint.style.opacity = '0';
+
+  if (mode === 'stamp') {
+    const pt = ptFromEvent(e);
+    placeStampLetter(pt.x, pt.y);
+    render();
+    return;
+  }
+
+  // draw mode
+  isDrawing = true;
+  rawPts = [];
+  const pt = ptFromEvent(e);
+  rawPts.push(pt);
+  // don't render mid-stroke — wait for mouseup
+}
+
+function moveInteract(e) {
+  if (!isDrawing || mode !== 'draw') return;
+  e.preventDefault();
+  const pt   = ptFromEvent(e);
+  const last = rawPts[rawPts.length - 1];
+  const dx = pt.x - last.x, dy = pt.y - last.y;
+  if (dx * dx + dy * dy < MIN_DIST * MIN_DIST) return;
+  rawPts.push(pt);
+  if (rawPts.length >= 2) {
+    liveLetters = buildLetters(rawPts);
+    render();
+  }
+}
+
+function endInteract() {
+  if (!isDrawing) return;
+  isDrawing = false;
+  if (liveLetters.length) {
+    completedPaths.push({ letters: liveLetters, font: currentFont });
+    liveLetters = [];
+    render();
+  }
+  rawPts = [];
+}
+
+canvas.addEventListener('mousedown',  startInteract);
+canvas.addEventListener('mousemove',  moveInteract);
+canvas.addEventListener('mouseup',    endInteract);
+canvas.addEventListener('mouseleave', endInteract);
+canvas.addEventListener('touchstart', startInteract, { passive: false });
+canvas.addEventListener('touchmove',  moveInteract,  { passive: false });
+canvas.addEventListener('touchend',   endInteract);
+
+// ── Controls ──────────────────────────────────────────────────────────────────
+modeBtns.forEach(btn => {
+  btn.addEventListener('click', () => {
+    mode = btn.dataset.mode;
+    modeBtns.forEach(b => b.classList.toggle('active', b === btn));
+    hint.textContent = mode === 'draw'
+      ? 'Click and drag to draw a path'
+      : 'Click to scatter letters';
+    if (!completedPaths.length && !rawPts.length && !stampLetters.length) hint.style.opacity = '1';
+  });
+});
+
+textInput.addEventListener('input', render);
+
+
+
+sizeSlider.addEventListener('input', () => {
+  sizeVal.textContent = sizeSlider.value;
+  render();
+});
+
+
+
+clearBtn.addEventListener('click', () => {
+  rawPts = [];
+  liveLetters = [];
+  completedPaths = [];
+  stampLetters = [];
+  hint.style.opacity = '1';
+  ctx.fillStyle = bgColorPicker.value;
+  ctx.fillRect(0, 0, W, H);
+});
+
+textColorPicker.addEventListener('input', render);
+bgColorPicker.addEventListener('input', () => {
+  document.body.style.background = bgColorPicker.value;
+  render();
+});
+
+window.addEventListener('resize', () => {
+  resize();
+  render();
+});
+
+fontBtns.forEach(btn => {
+  btn.addEventListener('click', () => {
+    currentFont = btn.dataset.font;
+    fontBtns.forEach(b => b.classList.toggle('active', b === btn));
+    render();
+  });
+});
+
+// ── Init ──────────────────────────────────────────────────────────────────────
+['VTCMartinDisplay','AlaskaCondensed','PPNeueMontreal','PPEditorialNew'].forEach(f =>
+  document.fonts.load(`56px ${f}`).catch(() => {})
+);
+resize();
+</script>
+</body>
+</html>
