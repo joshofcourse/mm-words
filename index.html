@@ -281,6 +281,14 @@
         <span>Background</span>
         <input type="color" id="bg-color" value="#0a0a0a">
       </div>
+      <div class="color-swatch-wrap">
+        <span>Highlight</span>
+        <label class="toggle">
+          <input type="checkbox" id="highlight-toggle">
+          <span class="toggle-track"></span>
+        </label>
+        <input type="color" id="highlight-color" value="#e8ff00">
+      </div>
     </div>
   </div>
 
@@ -322,9 +330,11 @@ const sizeSlider   = document.getElementById('size');
 const sizeVal      = document.getElementById('size-val');
 const clearBtn     = document.getElementById('clear-btn');
 const undoBtn      = document.getElementById('undo-btn');
-const newTextColorPicker = document.getElementById('new-text-color');
-const textColorPicker    = document.getElementById('text-color');
-const bgColorPicker      = document.getElementById('bg-color');
+const newTextColorPicker  = document.getElementById('new-text-color');
+const textColorPicker     = document.getElementById('text-color');
+const bgColorPicker       = document.getElementById('bg-color');
+const highlightToggle     = document.getElementById('highlight-toggle');
+const highlightColorPicker = document.getElementById('highlight-color');
 const currentFont = 'VTCMartinDisplay';
 
 let W, H;
@@ -336,7 +346,8 @@ let stampLetters   = [];
 let undoStack      = [];        // max 5 entries
 let isDrawing      = false;
 
-const MIN_DIST = 4;
+const MIN_DIST   = 4;
+const EXTRA_SPACE = 6;
 
 // ── Resize ────────────────────────────────────────────────────────────────────
 function resize() {
@@ -428,7 +439,7 @@ function buildLetters(rawPoints) {
   const sampler    = buildSampler(pts);
   const text       = textInput.value || 'FUCK';
   const fontSize   = parseInt(sizeSlider.value);
-  const extraSpace = 6;
+  const extraSpace = EXTRA_SPACE;
 
   ctx.font = `${fontSize}px ${currentFont}`;
   ctx.textBaseline = 'middle';
@@ -470,7 +481,65 @@ function drawLetters(letters, font = currentFont, color = newTextColorPicker.val
   }
 }
 
+function drawHighlight(letters, highlightColor) {
+  if (!letters.length) return;
+  const fontSize = parseInt(sizeSlider.value);
+  const text     = textInput.value || 'FUCK';
+  const wordLen  = text.length;
+  const total    = letters.length;
+  const hTop     = fontSize * 0.72;
+  const hBot     = fontSize * 0.15;
+
+  ctx.fillStyle = highlightColor;
+
+  const numWords = Math.ceil(total / wordLen);
+  for (let wi = 0; wi < numWords; wi++) {
+    const start = wi * wordLen;
+    const end   = Math.min(start + wordLen, total);
+
+    const topPts = [];
+    const botPts = [];
+
+    for (let i = start; i < end; i++) {
+      const { x, y, angle, w } = letters[i];
+      const distFromEnd = total - 1 - i;
+      const s = Math.max(0, 1 - distFromEnd * 0.025);
+      if (s <= 0) continue;
+
+      const cos_a = Math.cos(angle), sin_a = Math.sin(angle);
+      function tw(lx, ly) {
+        return { x: x + (lx * cos_a - ly * sin_a) * s,
+                 y: y + (lx * sin_a + ly * cos_a) * s };
+      }
+
+      const lx = -w / 2 - EXTRA_SPACE / 2;
+      const rx =  w / 2 + EXTRA_SPACE / 2;
+
+      if (i === start) {
+        topPts.push(tw(lx, -hTop));
+        botPts.push(tw(lx,  hBot));
+      }
+      topPts.push(tw(rx, -hTop));
+      botPts.push(tw(rx,  hBot));
+    }
+
+    if (!topPts.length) continue;
+    ctx.beginPath();
+    ctx.moveTo(topPts[0].x, topPts[0].y);
+    for (let i = 1; i < topPts.length; i++) ctx.lineTo(topPts[i].x, topPts[i].y);
+    for (let i = botPts.length - 1; i >= 0; i--) ctx.lineTo(botPts[i].x, botPts[i].y);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
 function renderDraw() {
+  // highlights behind text
+  for (const { letters, highlight } of completedPaths)
+    if (highlight) drawHighlight(letters, highlight);
+  if (liveLetters.length && highlightToggle.checked)
+    drawHighlight(liveLetters, highlightColorPicker.value);
+
   for (const { letters, font, color } of completedPaths) drawLetters(letters, font, color);
   if (liveLetters.length) drawLetters(liveLetters, currentFont, newTextColorPicker.value);
 }
@@ -495,7 +564,7 @@ function renderStamp() {
 function placeStampLetter(clickX, clickY) {
   const text       = textInput.value || 'FUCK';
   const fontSize   = parseInt(sizeSlider.value);
-  const extraSpace = 6;
+  const extraSpace = EXTRA_SPACE;
 
   ctx.font = `${fontSize}px ${currentFont}`;
   ctx.textBaseline = 'middle';
@@ -561,7 +630,8 @@ function endInteract() {
   if (!isDrawing) return;
   isDrawing = false;
   if (liveLetters.length) {
-    completedPaths.push({ letters: liveLetters, font: currentFont, color: newTextColorPicker.value });
+    completedPaths.push({ letters: liveLetters, font: currentFont, color: newTextColorPicker.value,
+                          highlight: highlightToggle.checked ? highlightColorPicker.value : null });
     undoStack.push({ type: 'path' });
     if (undoStack.length > 5) undoStack.shift();
     liveLetters = [];
@@ -620,6 +690,9 @@ clearBtn.addEventListener('click', () => {
   ctx.fillRect(0, 0, W, H);
 });
 
+highlightToggle.addEventListener('change', render);
+highlightColorPicker.addEventListener('input', render);
+
 textColorPicker.addEventListener('input', () => {
   const c = textColorPicker.value;
   completedPaths.forEach(p => p.color = c);
@@ -643,10 +716,41 @@ const exportSvgBtn    = document.getElementById('export-svg-btn');
 
 function drawAllToContext(oc, withBg) {
   const fontSize = parseInt(sizeSlider.value);
+  const text     = textInput.value || 'FUCK';
+  const wordLen  = text.length;
   if (withBg) {
     oc.fillStyle = bgColorPicker.value;
     oc.fillRect(0, 0, W, H);
   }
+
+  // highlight polygons behind text
+  const hTop = fontSize * 0.72, hBot = fontSize * 0.15;
+  for (const { letters, highlight } of completedPaths) {
+    if (!highlight) continue;
+    const total = letters.length;
+    oc.fillStyle = highlight;
+    for (let wi = 0; wi < Math.ceil(total / wordLen); wi++) {
+      const start = wi * wordLen, end = Math.min(start + wordLen, total);
+      const topPts = [], botPts = [];
+      for (let i = start; i < end; i++) {
+        const { x, y, angle, w } = letters[i];
+        const s = Math.max(0, 1 - (total - 1 - i) * 0.025);
+        if (s <= 0) continue;
+        const cos_a = Math.cos(angle), sin_a = Math.sin(angle);
+        const tw = (lx, ly) => ({ x: x + (lx*cos_a - ly*sin_a)*s, y: y + (lx*sin_a + ly*cos_a)*s });
+        const lx = -w/2 - EXTRA_SPACE/2, rx = w/2 + EXTRA_SPACE/2;
+        if (i === start) { topPts.push(tw(lx,-hTop)); botPts.push(tw(lx,hBot)); }
+        topPts.push(tw(rx,-hTop)); botPts.push(tw(rx,hBot));
+      }
+      if (!topPts.length) continue;
+      oc.beginPath();
+      oc.moveTo(topPts[0].x, topPts[0].y);
+      for (let i = 1; i < topPts.length; i++) oc.lineTo(topPts[i].x, topPts[i].y);
+      for (let i = botPts.length-1; i >= 0; i--) oc.lineTo(botPts[i].x, botPts[i].y);
+      oc.closePath(); oc.fill();
+    }
+  }
+
   // completed paths
   for (const { letters, font, color } of completedPaths) {
     const total = letters.length;
@@ -730,6 +834,33 @@ exportSvgBtn.addEventListener('click', async () => {
     return `<text font-family="VTCMartinDisplay" font-size="${fontSize}" fill="${color}" text-anchor="middle" dominant-baseline="middle" transform="${transform}">${esc}</text>`;
   }
 
+  // highlight polygons
+  const svgHTop = fontSize * 0.72, svgHBot = fontSize * 0.15;
+  const svgWordLen = (textInput.value || 'FUCK').length;
+  for (const { letters, highlight } of completedPaths) {
+    if (!highlight) continue;
+    const total = letters.length;
+    for (let wi = 0; wi < Math.ceil(total / svgWordLen); wi++) {
+      const start = wi * svgWordLen, end = Math.min(start + svgWordLen, total);
+      const pts = [];
+      const botPts = [];
+      for (let i = start; i < end; i++) {
+        const { x, y, angle, w } = letters[i];
+        const s = Math.max(0, 1 - (total - 1 - i) * 0.025);
+        if (s <= 0) continue;
+        const cos_a = Math.cos(angle), sin_a = Math.sin(angle);
+        const tw = (lx, ly) => `${(x+(lx*cos_a-ly*sin_a)*s).toFixed(2)},${(y+(lx*sin_a+ly*cos_a)*s).toFixed(2)}`;
+        const lx = -w/2 - EXTRA_SPACE/2, rx = w/2 + EXTRA_SPACE/2;
+        if (i === start) { pts.push(tw(lx,-svgHTop)); botPts.push(tw(lx,svgHBot)); }
+        pts.push(tw(rx,-svgHTop)); botPts.push(tw(rx,svgHBot));
+      }
+      if (!pts.length) continue;
+      const allPts = [...pts, ...[...botPts].reverse()].join(' ');
+      parts.push(`<polygon points="${allPts}" fill="${highlight}"/>`);
+    }
+  }
+
+  // letter paths
   for (const { letters, font, color } of completedPaths) {
     const total = letters.length;
     for (let i = 0; i < total; i++) {
