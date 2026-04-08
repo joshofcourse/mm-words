@@ -253,14 +253,8 @@
   <div class="field">
     <label>Mode</label>
     <div class="mode-options">
-      <button class="mode-btn active" data-mode="draw">
-        <span class="mode-label">Draw Path</span>
-        <span class="mode-desc">Drag to trail text along a line</span>
-      </button>
-      <button class="mode-btn" data-mode="stamp">
-        <span class="mode-label">Scatter</span>
-        <span class="mode-desc">Click to scatter letters at a point</span>
-      </button>
+      <button class="mode-btn active" data-mode="draw">Draw Path</button>
+      <button class="mode-btn" data-mode="stamp">Scatter</button>
     </div>
   </div>
 
@@ -316,6 +310,7 @@
   <div id="hint">Click and drag to draw a path</div>
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/opentype.js@1.3.4/dist/opentype.min.js"></script>
 <script>
 const canvas    = document.getElementById('c');
 const ctx       = canvas.getContext('2d');
@@ -702,27 +697,37 @@ exportPngBtn.addEventListener('click', () => {
 });
 
 exportSvgBtn.addEventListener('click', async () => {
-  const withBg = exportBgToggle.checked;
+  const withBg   = exportBgToggle.checked;
   const fontSize = parseInt(sizeSlider.value);
 
-  // embed font as base64
-  let fontFaceRule = '';
+  // Load font via opentype.js for path outlines
+  let otFont = null;
   try {
-    const resp = await fetch('./VTCMartinDisplayTrial-XBold.otf');
-    const buf  = await resp.arrayBuffer();
-    const b64  = btoa(String.fromCharCode(...new Uint8Array(buf)));
-    fontFaceRule = `@font-face{font-family:'VTCMartinDisplay';src:url('data:font/otf;base64,${b64}') format('opentype');}`;
-  } catch(e) {}
+    otFont = await new Promise((resolve, reject) =>
+      opentype.load('./VTCMartinDisplayTrial-XBold.otf', (err, f) => err ? reject(err) : resolve(f))
+    );
+  } catch(e) { console.warn('opentype load failed, falling back to text elements', e); }
+
+  // Baseline offset to match canvas textBaseline='middle'
+  const baselineOffset = otFont
+    ? fontSize * (otFont.ascender / otFont.unitsPerEm - 0.5)
+    : 0;
 
   let parts = [`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">`];
-  if (fontFaceRule) parts.push(`<defs><style>${fontFaceRule}</style></defs>`);
   if (withBg) parts.push(`<rect width="${W}" height="${H}" fill="${bgColorPicker.value}"/>`);
 
-  function letterSVG(char, w, x, y, angle, scale, font, color) {
-    const a = (angle * 180 / Math.PI).toFixed(4);
-    const s = scale.toFixed(4);
+  function letterToSVG(char, w, x, y, angle, scale, color) {
+    const angleDeg = (angle * 180 / Math.PI).toFixed(4);
+    const s        = scale.toFixed(4);
+    const transform = `translate(${x.toFixed(2)},${y.toFixed(2)}) rotate(${angleDeg}) scale(${s})`;
+    if (otFont) {
+      const path = otFont.getPath(char, -w * 0.5, baselineOffset, fontSize);
+      const d    = path.toPathData(2);
+      return `<path d="${d}" fill="${color}" transform="${transform}"/>`;
+    }
+    // fallback: text element
     const esc = char.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-    return `<text font-family="${font}" font-size="${fontSize}" fill="${color}" text-anchor="middle" dominant-baseline="middle" transform="translate(${x.toFixed(2)},${y.toFixed(2)}) rotate(${a}) scale(${s})">${esc}</text>`;
+    return `<text font-family="VTCMartinDisplay" font-size="${fontSize}" fill="${color}" text-anchor="middle" dominant-baseline="middle" transform="${transform}">${esc}</text>`;
   }
 
   for (const { letters, font, color } of completedPaths) {
@@ -732,17 +737,17 @@ exportSvgBtn.addEventListener('click', async () => {
       const distFromEnd = total - 1 - i;
       const scale = Math.max(0, 1 - distFromEnd * 0.025);
       if (scale <= 0) continue;
-      parts.push(letterSVG(char, w, x, y, angle, scale, font, color));
+      parts.push(letterToSVG(char, w, x, y, angle, scale, color));
     }
   }
-  for (const { char, w, x, y, scale, font, color } of stampLetters) {
-    parts.push(letterSVG(char, w, x, y, 0, scale, font, color));
+  for (const { char, w, x, y, scale, color } of stampLetters) {
+    parts.push(letterToSVG(char, w, x, y, 0, scale, color));
   }
 
   parts.push('</svg>');
   const blob = new Blob([parts.join('')], { type: 'image/svg+xml' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
   a.href = url; a.download = 'word-trail.svg'; a.click();
   URL.revokeObjectURL(url);
 });
