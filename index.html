@@ -468,14 +468,23 @@ function buildLetters(rawPoints) {
   const sampler    = buildSampler(pts);
   const text       = textInput.value || 'FUCK';
   const fontSize   = parseInt(sizeSlider.value);
-  const extraSpace = EXTRA_SPACE;
+  const isSolved   = mode === 'solved';
+  const extraSpace = isSolved ? 0 : EXTRA_SPACE;
 
   ctx.font = `${fontSize}px ${currentFont}`;
   ctx.textBaseline = 'middle';
 
+  // In solved mode, add a double-space gap between word repetitions
+  const wordGap = isSolved ? ctx.measureText(' ').width * 2 : 0;
+
   const letters = [];
   let pos = 0, ci = 0;
   while (pos < sampler.totalLen) {
+    // Insert word gap before each new word (not the first)
+    if (isSolved && ci > 0 && ci % text.length === 0) {
+      pos += wordGap;
+      if (pos >= sampler.totalLen) break;
+    }
     const char = text[ci % text.length];
     const w    = ctx.measureText(char).width;
     const { x, y, angle } = sampleAt(sampler, pos + w * 0.5);
