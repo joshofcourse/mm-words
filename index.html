@@ -243,6 +243,7 @@
   </div>
 
   <div class="btn-group">
+    <button class="btn" id="undo-btn">Undo</button>
     <button class="btn" id="clear-btn">Clear Canvas</button>
   </div>
 </div>
@@ -262,6 +263,7 @@ const modeBtns     = document.querySelectorAll('.mode-btn');
 const sizeSlider   = document.getElementById('size');
 const sizeVal      = document.getElementById('size-val');
 const clearBtn     = document.getElementById('clear-btn');
+const undoBtn      = document.getElementById('undo-btn');
 const newTextColorPicker = document.getElementById('new-text-color');
 const textColorPicker    = document.getElementById('text-color');
 const bgColorPicker      = document.getElementById('bg-color');
@@ -273,6 +275,7 @@ let rawPts         = [];        // points for the stroke currently being drawn
 let liveLetters    = [];        // letters for the stroke being drawn right now
 let completedPaths = [];        // array of {letters} fully revealed
 let stampLetters   = [];
+let undoStack      = [];        // max 5 entries
 let isDrawing      = false;
 
 const MIN_DIST = 4;
@@ -452,6 +455,8 @@ function placeStampLetter(clickX, clickY) {
     stampLetters.push({ char, w, x: curX + w * 0.5, y: clickY + yOff, scale, font: currentFont, color: newTextColorPicker.value });
     curX += w + extraSpace;
   }
+  undoStack.push({ type: 'stamp', count: text.length });
+  if (undoStack.length > 5) undoStack.shift();
 }
 
 // ── Mouse / touch ─────────────────────────────────────────────────────────────
@@ -499,6 +504,8 @@ function endInteract() {
   isDrawing = false;
   if (liveLetters.length) {
     completedPaths.push({ letters: liveLetters, font: currentFont, color: newTextColorPicker.value });
+    undoStack.push({ type: 'path' });
+    if (undoStack.length > 5) undoStack.shift();
     liveLetters = [];
     render();
   }
@@ -536,11 +543,20 @@ sizeSlider.addEventListener('input', () => {
 
 
 
+undoBtn.addEventListener('click', () => {
+  const action = undoStack.pop();
+  if (!action) return;
+  if (action.type === 'path') completedPaths.pop();
+  if (action.type === 'stamp') stampLetters.splice(-action.count, action.count);
+  render();
+});
+
 clearBtn.addEventListener('click', () => {
   rawPts = [];
   liveLetters = [];
   completedPaths = [];
   stampLetters = [];
+  undoStack = [];
   hint.style.opacity = '1';
   ctx.fillStyle = bgColorPicker.value;
   ctx.fillRect(0, 0, W, H);
