@@ -644,7 +644,7 @@ function startInteract(e) {
 }
 
 function moveInteract(e) {
-  if (!isDrawing || mode !== 'draw') return;
+  if (!isDrawing || mode === 'stamp') return;
   e.preventDefault();
   const pt   = ptFromEvent(e);
   const last = rawPts[rawPts.length - 1];
