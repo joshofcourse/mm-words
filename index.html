@@ -577,16 +577,15 @@ function drawHighlight(letters, highlightColor, applyScale = false) {
 }
 
 function renderDraw() {
-  // highlights behind text (solved mode paths only)
-  for (const { letters, highlight, applyScale } of completedPaths)
+  // Each path rendered as a unit (highlight then text) so newer layers sit on top
+  for (const { letters, font, color, applyScale, highlight } of completedPaths) {
     if (highlight) drawHighlight(letters, highlight, applyScale);
-  if (liveLetters.length && mode === 'solved')
-    drawHighlight(liveLetters, highlightColorPicker.value, false);
-
-  for (const { letters, font, color, applyScale } of completedPaths)
     drawLetters(letters, font, color, applyScale);
-  if (liveLetters.length)
+  }
+  if (liveLetters.length) {
+    if (mode === 'solved') drawHighlight(liveLetters, highlightColorPicker.value, false);
     drawLetters(liveLetters, currentFont, newTextColorPicker.value, mode !== 'solved');
+  }
 }
 
 function renderStamp() {
@@ -779,41 +778,41 @@ function drawAllToContext(oc, withBg) {
     oc.fillRect(0, 0, W, H);
   }
 
-  // highlight polygons behind text — measure exact bounds from font metrics
+  // measure font metrics for highlight polygons
   oc.font = `${fontSize}px ${currentFont}`;
   oc.textBaseline = 'middle';
   const hlM = oc.measureText((textInput.value || 'FUCK').toUpperCase());
   const hTop = hlM.actualBoundingBoxAscent, hBot = hlM.actualBoundingBoxDescent;
-  for (const { letters, highlight, applyScale } of completedPaths) {
-    if (!highlight) continue;
-    const total = letters.length;
-    oc.fillStyle = highlight;
-    for (let wi = 0; wi < Math.ceil(total / wordLen); wi++) {
-      const start = wi * wordLen, end = Math.min(start + wordLen, total);
-      const topPts = [], botPts = [];
-      for (let i = start; i < end; i++) {
-        const { x, y, angle, w } = letters[i];
-        const s = applyScale ? Math.max(0, 1 - (total - 1 - i) * 0.025) : 1;
-        if (s <= 0) continue;
-        const cos_a = Math.cos(angle), sin_a = Math.sin(angle);
-        const tw = (lx, ly) => ({ x: x + (lx*cos_a - ly*sin_a)*s, y: y + (lx*sin_a + ly*cos_a)*s });
-        const lx = (i === start)   ? -w/2 : -w/2 - EXTRA_SPACE/2;
-        const rx = (i === end - 1) ?  w/2 :  w/2 + EXTRA_SPACE/2;
-        if (i === start) { topPts.push(tw(lx,-hTop)); botPts.push(tw(lx,hBot)); }
-        topPts.push(tw(rx,-hTop)); botPts.push(tw(rx,hBot));
-      }
-      if (!topPts.length) continue;
-      oc.beginPath();
-      oc.moveTo(topPts[0].x, topPts[0].y);
-      for (let i = 1; i < topPts.length; i++) oc.lineTo(topPts[i].x, topPts[i].y);
-      for (let i = botPts.length-1; i >= 0; i--) oc.lineTo(botPts[i].x, botPts[i].y);
-      oc.closePath(); oc.fill();
-    }
-  }
 
-  // completed paths
-  for (const { letters, font, color, applyScale } of completedPaths) {
+  // Each path rendered as a unit (highlight then text) so newer layers sit on top
+  for (const { letters, font, color, applyScale, highlight } of completedPaths) {
     const total = letters.length;
+    // highlight polygon
+    if (highlight) {
+      oc.fillStyle = highlight;
+      for (let wi = 0; wi < Math.ceil(total / wordLen); wi++) {
+        const start = wi * wordLen, end = Math.min(start + wordLen, total);
+        const topPts = [], botPts = [];
+        for (let i = start; i < end; i++) {
+          const { x, y, angle, w } = letters[i];
+          const s = applyScale ? Math.max(0, 1 - (total - 1 - i) * 0.025) : 1;
+          if (s <= 0) continue;
+          const cos_a = Math.cos(angle), sin_a = Math.sin(angle);
+          const tw = (lx, ly) => ({ x: x + (lx*cos_a - ly*sin_a)*s, y: y + (lx*sin_a + ly*cos_a)*s });
+          const lx = (i === start)   ? -w/2 : -w/2 - EXTRA_SPACE/2;
+          const rx = (i === end - 1) ?  w/2 :  w/2 + EXTRA_SPACE/2;
+          if (i === start) { topPts.push(tw(lx,-hTop)); botPts.push(tw(lx,hBot)); }
+          topPts.push(tw(rx,-hTop)); botPts.push(tw(rx,hBot));
+        }
+        if (!topPts.length) continue;
+        oc.beginPath();
+        oc.moveTo(topPts[0].x, topPts[0].y);
+        for (let i = 1; i < topPts.length; i++) oc.lineTo(topPts[i].x, topPts[i].y);
+        for (let i = botPts.length-1; i >= 0; i--) oc.lineTo(botPts[i].x, botPts[i].y);
+        oc.closePath(); oc.fill();
+      }
+    }
+    // letters
     oc.font = `${fontSize}px ${font}`;
     oc.textBaseline = 'middle';
     for (let i = 0; i < total; i++) {
