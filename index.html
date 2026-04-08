@@ -228,7 +228,11 @@
     <label>Colors</label>
     <div class="color-row">
       <div class="color-swatch-wrap">
-        <span>Text</span>
+        <span>New Text</span>
+        <input type="color" id="new-text-color" value="#ffffff">
+      </div>
+      <div class="color-swatch-wrap">
+        <span>Existing Text</span>
         <input type="color" id="text-color" value="#ffffff">
       </div>
       <div class="color-swatch-wrap">
@@ -258,8 +262,9 @@ const modeBtns     = document.querySelectorAll('.mode-btn');
 const sizeSlider   = document.getElementById('size');
 const sizeVal      = document.getElementById('size-val');
 const clearBtn     = document.getElementById('clear-btn');
-const textColorPicker = document.getElementById('text-color');
-const bgColorPicker   = document.getElementById('bg-color');
+const newTextColorPicker = document.getElementById('new-text-color');
+const textColorPicker    = document.getElementById('text-color');
+const bgColorPicker      = document.getElementById('bg-color');
 const currentFont = 'VTCMartinDisplay';
 
 let W, H;
@@ -380,8 +385,8 @@ function buildLetters(rawPoints) {
   return letters;
 }
 
-// Draw a letters array with a specific font
-function drawLetters(letters, font = currentFont, revealCount = letters.length) {
+// Draw a letters array with a specific font and color
+function drawLetters(letters, font = currentFont, color = newTextColorPicker.value, revealCount = letters.length) {
   const visible = letters.slice(0, revealCount);
   const total   = letters.length;
 
@@ -395,7 +400,7 @@ function drawLetters(letters, font = currentFont, revealCount = letters.length) 
     if (scale <= 0) continue;
 
     ctx.save();
-    ctx.fillStyle = textColorPicker.value;
+    ctx.fillStyle = color;
     ctx.translate(x, y);
     ctx.rotate(angle);
     ctx.scale(scale, scale);
@@ -405,8 +410,8 @@ function drawLetters(letters, font = currentFont, revealCount = letters.length) 
 }
 
 function renderDraw() {
-  for (const { letters, font } of completedPaths) drawLetters(letters, font);
-  if (liveLetters.length) drawLetters(liveLetters, currentFont);
+  for (const { letters, font, color } of completedPaths) drawLetters(letters, font, color);
+  if (liveLetters.length) drawLetters(liveLetters, currentFont, newTextColorPicker.value);
 }
 
 function renderStamp() {
@@ -414,10 +419,10 @@ function renderStamp() {
   const fontSize = parseInt(sizeSlider.value);
   ctx.textBaseline = 'middle';
 
-  for (const { char, w, x, y, scale, font } of stampLetters) {
+  for (const { char, w, x, y, scale, font, color } of stampLetters) {
     ctx.font = `${fontSize}px ${font}`;
     ctx.save();
-    ctx.fillStyle = textColorPicker.value;
+    ctx.fillStyle = color;
     ctx.translate(x, y);
     ctx.scale(scale, scale);
     ctx.fillText(char, -w * 0.5, 0);
@@ -444,7 +449,7 @@ function placeStampLetter(clickX, clickY) {
     const w     = ctx.measureText(char).width;
     const scale = 0.5 + Math.random();                    // 0.5 – 1.5
     const yOff  = (Math.random() - 0.5) * fontSize * 4;  // ±2 em
-    stampLetters.push({ char, w, x: curX + w * 0.5, y: clickY + yOff, scale, font: currentFont });
+    stampLetters.push({ char, w, x: curX + w * 0.5, y: clickY + yOff, scale, font: currentFont, color: newTextColorPicker.value });
     curX += w + extraSpace;
   }
 }
@@ -493,7 +498,7 @@ function endInteract() {
   if (!isDrawing) return;
   isDrawing = false;
   if (liveLetters.length) {
-    completedPaths.push({ letters: liveLetters, font: currentFont });
+    completedPaths.push({ letters: liveLetters, font: currentFont, color: newTextColorPicker.value });
     liveLetters = [];
     render();
   }
@@ -541,7 +546,12 @@ clearBtn.addEventListener('click', () => {
   ctx.fillRect(0, 0, W, H);
 });
 
-textColorPicker.addEventListener('input', render);
+textColorPicker.addEventListener('input', () => {
+  const c = textColorPicker.value;
+  completedPaths.forEach(p => p.color = c);
+  stampLetters.forEach(l => l.color = c);
+  render();
+});
 bgColorPicker.addEventListener('input', () => {
   document.body.style.background = bgColorPicker.value;
   render();
