@@ -9,18 +9,6 @@
     font-family: 'VTCMartinDisplay';
     src: url('./VTCMartinDisplayTrial-XBold.otf') format('opentype');
   }
-  @font-face {
-    font-family: 'AlaskaCondensed';
-    src: url('./AlasTrial-ExtraCondensedBold.otf') format('opentype');
-  }
-  @font-face {
-    font-family: 'PPNeueMontreal';
-    src: url('./PPNeueMontreal-Bold.otf') format('opentype');
-  }
-  @font-face {
-    font-family: 'PPEditorialNew';
-    src: url('./PPEditorialNew-Light.otf') format('opentype');
-  }
 
   *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
 
@@ -174,26 +162,6 @@
   .btn:hover { border-color: #666; color: #bbb; }
   .btn.active { border-color: #888; color: #ddd; background: rgba(255,255,255,0.05); }
 
-  /* Font options */
-  .font-options { display: flex; flex-direction: column; gap: 5px; }
-
-  .font-btn {
-    background: none;
-    border: 1px solid #333;
-    color: #888;
-    padding: 8px 12px;
-    font-size: 13px;
-    cursor: pointer;
-    border-radius: 2px;
-    text-align: left;
-    transition: border-color 0.15s, color 0.15s, background 0.15s;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .font-btn:hover { border-color: #555; color: #bbb; }
-  .font-btn.active { border-color: #888; color: #e0e0e0; background: rgba(255,255,255,0.05); }
-
   /* Color pickers */
   .color-row { display: flex; flex-direction: column; gap: 8px; }
 
@@ -257,16 +225,6 @@
   </div>
 
   <div class="field">
-    <label>Font</label>
-    <div class="font-options">
-      <button class="font-btn active" data-font="VTCMartinDisplay" style="font-family:'VTCMartinDisplay'">VTC Martin</button>
-      <button class="font-btn" data-font="AlaskaCondensed" style="font-family:'AlaskaCondensed'">Alaska Condensed</button>
-      <button class="font-btn" data-font="PPNeueMontreal" style="font-family:'PPNeueMontreal'">PP Neue Montreal</button>
-      <button class="font-btn" data-font="PPEditorialNew" style="font-family:'PPEditorialNew'">PP Editorial New</button>
-    </div>
-  </div>
-
-  <div class="field">
     <label>Colors</label>
     <div class="color-row">
       <div class="color-swatch-wrap">
@@ -302,9 +260,7 @@ const sizeVal      = document.getElementById('size-val');
 const clearBtn     = document.getElementById('clear-btn');
 const textColorPicker = document.getElementById('text-color');
 const bgColorPicker   = document.getElementById('bg-color');
-const fontBtns        = document.querySelectorAll('.font-btn');
-
-let currentFont = 'VTCMartinDisplay';
+const currentFont = 'VTCMartinDisplay';
 
 let W, H;
 let mode           = 'draw';
@@ -596,18 +552,8 @@ window.addEventListener('resize', () => {
   render();
 });
 
-fontBtns.forEach(btn => {
-  btn.addEventListener('click', () => {
-    currentFont = btn.dataset.font;
-    fontBtns.forEach(b => b.classList.toggle('active', b === btn));
-    render();
-  });
-});
-
 // ── Init ──────────────────────────────────────────────────────────────────────
-['VTCMartinDisplay','AlaskaCondensed','PPNeueMontreal','PPEditorialNew'].forEach(f =>
-  document.fonts.load(`56px ${f}`).catch(() => {})
-);
+document.fonts.load(`56px VTCMartinDisplay`).catch(() => {});
 resize();
 </script>
 </body>
