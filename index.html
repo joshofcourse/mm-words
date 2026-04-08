@@ -516,8 +516,12 @@ function drawHighlight(letters, highlightColor, applyScale = false) {
   const text     = textInput.value || 'FUCK';
   const wordLen  = text.length;
   const total    = letters.length;
-  const hTop     = fontSize * 0.40;   // cap height
-  const hBot     = fontSize * 0.30;   // baseline
+  // Measure exact bounds from the drawing origin for this font/size
+  ctx.font = `${fontSize}px ${currentFont}`;
+  ctx.textBaseline = 'middle';
+  const m    = ctx.measureText(text.toUpperCase());
+  const hTop = m.actualBoundingBoxAscent;
+  const hBot = m.actualBoundingBoxDescent;
 
   ctx.fillStyle = highlightColor;
 
@@ -766,8 +770,11 @@ function drawAllToContext(oc, withBg) {
     oc.fillRect(0, 0, W, H);
   }
 
-  // highlight polygons behind text
-  const hTop = fontSize * 0.40, hBot = fontSize * 0.30;
+  // highlight polygons behind text — measure exact bounds from font metrics
+  oc.font = `${fontSize}px ${currentFont}`;
+  oc.textBaseline = 'middle';
+  const hlM = oc.measureText((textInput.value || 'FUCK').toUpperCase());
+  const hTop = hlM.actualBoundingBoxAscent, hBot = hlM.actualBoundingBoxDescent;
   for (const { letters, highlight, applyScale } of completedPaths) {
     if (!highlight) continue;
     const total = letters.length;
@@ -879,7 +886,10 @@ exportSvgBtn.addEventListener('click', async () => {
   }
 
   // highlight polygons
-  const svgHTop = fontSize * 0.40, svgHBot = fontSize * 0.30;
+  ctx.font = `${fontSize}px ${currentFont}`;
+  ctx.textBaseline = 'middle';
+  const svgHlM = ctx.measureText((textInput.value || 'FUCK').toUpperCase());
+  const svgHTop = svgHlM.actualBoundingBoxAscent, svgHBot = svgHlM.actualBoundingBoxDescent;
   const svgWordLen = (textInput.value || 'FUCK').length;
   for (const { letters, highlight, applyScale: hlScale } of completedPaths) {
     if (!highlight) continue;
