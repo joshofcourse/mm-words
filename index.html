@@ -516,8 +516,8 @@ function drawHighlight(letters, highlightColor, applyScale = false) {
   const text     = textInput.value || 'FUCK';
   const wordLen  = text.length;
   const total    = letters.length;
-  const hTop     = fontSize * 0.48;   // tight to cap height
-  const hBot     = fontSize * 0.26;   // just below baseline
+  const hTop     = fontSize * 0.40;   // cap height
+  const hBot     = fontSize * 0.30;   // baseline
 
   ctx.fillStyle = highlightColor;
 
@@ -541,8 +541,9 @@ function drawHighlight(letters, highlightColor, applyScale = false) {
                  y: y + (lx * sin_a + ly * cos_a) * s };
       }
 
-      const lx = -w / 2 - EXTRA_SPACE / 2;
-      const rx =  w / 2 + EXTRA_SPACE / 2;
+      // No extension at word boundaries — creates gap between word blocks
+      const lx = (i === start)   ? -w / 2 : -w / 2 - EXTRA_SPACE / 2;
+      const rx = (i === end - 1) ?  w / 2 :  w / 2 + EXTRA_SPACE / 2;
 
       if (i === start) {
         topPts.push(tw(lx, -hTop));
@@ -766,7 +767,7 @@ function drawAllToContext(oc, withBg) {
   }
 
   // highlight polygons behind text
-  const hTop = fontSize * 0.48, hBot = fontSize * 0.26;
+  const hTop = fontSize * 0.40, hBot = fontSize * 0.30;
   for (const { letters, highlight, applyScale } of completedPaths) {
     if (!highlight) continue;
     const total = letters.length;
@@ -780,7 +781,8 @@ function drawAllToContext(oc, withBg) {
         if (s <= 0) continue;
         const cos_a = Math.cos(angle), sin_a = Math.sin(angle);
         const tw = (lx, ly) => ({ x: x + (lx*cos_a - ly*sin_a)*s, y: y + (lx*sin_a + ly*cos_a)*s });
-        const lx = -w/2 - EXTRA_SPACE/2, rx = w/2 + EXTRA_SPACE/2;
+        const lx = (i === start)   ? -w/2 : -w/2 - EXTRA_SPACE/2;
+        const rx = (i === end - 1) ?  w/2 :  w/2 + EXTRA_SPACE/2;
         if (i === start) { topPts.push(tw(lx,-hTop)); botPts.push(tw(lx,hBot)); }
         topPts.push(tw(rx,-hTop)); botPts.push(tw(rx,hBot));
       }
@@ -877,7 +879,7 @@ exportSvgBtn.addEventListener('click', async () => {
   }
 
   // highlight polygons
-  const svgHTop = fontSize * 0.48, svgHBot = fontSize * 0.26;
+  const svgHTop = fontSize * 0.40, svgHBot = fontSize * 0.30;
   const svgWordLen = (textInput.value || 'FUCK').length;
   for (const { letters, highlight, applyScale: hlScale } of completedPaths) {
     if (!highlight) continue;
@@ -892,7 +894,8 @@ exportSvgBtn.addEventListener('click', async () => {
         if (s <= 0) continue;
         const cos_a = Math.cos(angle), sin_a = Math.sin(angle);
         const tw = (lx, ly) => `${(x+(lx*cos_a-ly*sin_a)*s).toFixed(2)},${(y+(lx*sin_a+ly*cos_a)*s).toFixed(2)}`;
-        const lx = -w/2 - EXTRA_SPACE/2, rx = w/2 + EXTRA_SPACE/2;
+        const lx = (i === start)   ? -w/2 : -w/2 - EXTRA_SPACE/2;
+        const rx = (i === end - 1) ?  w/2 :  w/2 + EXTRA_SPACE/2;
         if (i === start) { pts.push(tw(lx,-svgHTop)); botPts.push(tw(lx,svgHBot)); }
         pts.push(tw(rx,-svgHTop)); botPts.push(tw(rx,svgHBot));
       }
